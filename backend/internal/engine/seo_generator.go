@@ -137,7 +137,7 @@ func (g *SeoGenerator) RenderRSS(buildDir string, data *template.TemplateData) e
 			Link:          safeUrl(domainUrl + "/"),
 			Description:   data.ThemeConfig.SiteDescription,
 			Language:      language,
-			Generator:     "Gridea Pro",
+			Generator:     "Mr.Seaning",
 			LastBuildDate: lastBuild,
 			AtomLink: rssAtomLink{
 				Href: safeUrl(domainUrl + "/feed.xml"),

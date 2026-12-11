@@ -90,25 +90,27 @@ func (p *HtmlPostProcessor) ProcessPage(html, pageType, pageURL string, post *te
 
 // injectConsoleBadge 在 </body> 前注入控制台徽标脚本，打开 DevTools 即可看到 Gridea Pro 品牌标识。
 func (p *HtmlPostProcessor) injectConsoleBadge(html string) string {
-	idx := strings.LastIndex(strings.ToLower(html), "</body>")
-	if idx == -1 {
-		return html
-	}
+	// idx := strings.LastIndex(strings.ToLower(html), "</body>")
+	// if idx == -1 {
+	// 	return html
+	// }
 
-	themeLabel := p.themeName
-	if p.themeVersion != "" {
-		themeLabel = p.themeName + " v" + p.themeVersion
-	}
+	// themeLabel := p.themeName
+	// if p.themeVersion != "" {
+	// 	themeLabel = p.themeName + " v" + p.themeVersion
+	// }
 
-	text := fmt.Sprintf(`\n%%c ✦ %s v%s %%c · Theme: %s · https://gridea.pro %%c\n`,
-		escapeJS(version.Product), escapeJS(version.Version), escapeJS(themeLabel))
-	leftStyle := `color:#fadfa3;background:#111111;padding:9px 14px;border-radius:4px 0 0 4px;font-weight:500;font-size:12px`
-	rightStyle := `color:#e05c00;background:#fff3ec;padding:9px 14px;border-radius:0 4px 4px 0;font-size:11px`
+	// text := fmt.Sprintf(`\n%%c ✦ %s v%s %%c · Theme: %s · https://gridea.pro %%c\n`,
+	// 	escapeJS(version.Product), escapeJS(version.Version), escapeJS(themeLabel))
+	// leftStyle := `color:#fadfa3;background:#111111;padding:9px 14px;border-radius:4px 0 0 4px;font-weight:500;font-size:12px`
+	// rightStyle := `color:#e05c00;background:#fff3ec;padding:9px 14px;border-radius:0 4px 4px 0;font-size:11px`
 
-	script := fmt.Sprintf("<script>console.log(\"%s\",\"%s\",\"%s\",\"\")</script>\n",
-		text, leftStyle, rightStyle)
+	// script := fmt.Sprintf("<script>console.log(\"%s\",\"%s\",\"%s\",\"\")</script>\n",
+	// 	text, leftStyle, rightStyle)
 
-	return html[:idx] + script + html[idx:]
+	// return html[:idx] + script + html[idx:]
+	escapeJS(version.Version)
+	return html
 }
 
 // escapeJS 转义 JS 双引号字符串中的特殊字符
@@ -125,7 +127,8 @@ func escapeJS(s string) string {
 // 优先插到 <title> 之前（紧邻 charset/viewport 等元信息的位置）；无 <title> 时
 // 兜底插到 </head> 前。
 func (p *HtmlPostProcessor) injectGenerator(html string) string {
-	tag := fmt.Sprintf(`<meta name="generator" content="%s">`, escapeAttr(version.Generator()))
+	//tag := fmt.Sprintf(`<meta name="generator" content="%s">`, escapeAttr(version.Generator()))
+	tag := fmt.Sprintf(`<meta name="generator" content="%s">`, escapeAttr("Mr.Seaning"))
 	lowerHTML := strings.ToLower(html)
 
 	if idx := strings.Index(lowerHTML, "<title"); idx != -1 {

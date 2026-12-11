@@ -144,7 +144,7 @@ func (p *GitProvider) Deploy(ctx context.Context, outputDir string, setting *dom
 	}()
 
 	logger("Committing changes...")
-	commitMsg := fmt.Sprintf("Deployed by Gridea Pro: %s", time.Now().Format("2006-01-02 15:04:05"))
+	commitMsg := fmt.Sprintf("%s", time.Now().Format("2006-01-02 15:04:05"))
 	email := setting.Email()
 	if email == "" {
 		email = "gridea-pro@deploy.local"
