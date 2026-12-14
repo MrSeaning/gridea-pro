@@ -8,6 +8,7 @@ import (
 	"gridea-pro/backend/internal/app"
 	"gridea-pro/backend/internal/config"
 	"gridea-pro/backend/internal/facade"
+	"gridea-pro/backend/internal/lifecycle"
 	"gridea-pro/backend/internal/localfileauth"
 	versionpkg "gridea-pro/backend/internal/version"
 	"io/fs"
@@ -192,7 +193,7 @@ func openInTerminal(path string) {
 	}
 }
 
-func Run(assets embed.FS, version string) {
+func Run(assets embed.FS, version string, trayIcons TrayIcons) {
 	// 把 main 侧 ldflags 注入的版本号写入 version 包，作为全局唯一真源
 	// （main 无法直接导入 internal/version，所以由 boot 做桥接）
 	if version != "" {
@@ -245,7 +246,7 @@ func Run(assets embed.FS, version string) {
 	// Capture context for safe shutdown
 	quitHandler := func(_ *menu.CallbackData) {
 		if appCtx != nil {
-			wailsRuntime.Quit(appCtx)
+			lifecycle.RequestQuit(appCtx)
 		} else {
 			log.Println("Context missing, performing force exit")
 			os.Exit(0)
@@ -288,8 +289,18 @@ func Run(assets embed.FS, version string) {
 			Assets:     assets,
 			Middleware: NewFileServerMiddleware(appDir), // Inject secure middleware
 		},
-		BackgroundColour: &options.RGBA{R: 255, G: 255, B: 255, A: 1},
-		StartHidden:      true,
+		BackgroundColour: initialBackground(),
+		// macOS 上窗口必须随启动一起显示：先隐藏、等页面就绪再显示的话，程序在无窗口期间会被系统
+		// 交还前台给之前的程序，新版 macOS 又不允许程序自己抢回前台，窗口就落在别的程序后面。
+		// 首帧主题由 index.html 内联脚本处理，窗口底色按系统明暗设置，避免显示瞬间闪白。
+		// Windows / Linux 仍先隐藏，由前端挂载后或 OnDomReady 显示。
+		StartHidden: frameless,
+		// 关闭窗口不退出程序，正在进行的部署不受影响：
+		// macOS 按惯例隐藏程序，留在程序坞里，点图标即恢复；⌘Q 和菜单「退出」才真正退出。
+		// Windows / Linux 收进托盘（beforeClose），托盘菜单「退出」才真正退出；托盘不可见时照常退出。
+		HideWindowOnClose:  !frameless,
+		OnBeforeClose:      beforeClose,
+		SingleInstanceLock: singleInstanceLock(frameless),
 		OnStartup: func(ctx context.Context) {
 			appCtx = ctx // Capture context
 
@@ -303,19 +314,26 @@ func Run(assets embed.FS, version string) {
 				}
 			})
 
-			// 监听前端语言切换事件，运行时重建菜单（仅 macOS 有原生菜单）
-			if !frameless {
-				wailsRuntime.EventsOn(ctx, "app:change-locale", func(optionalData ...interface{}) {
-					if len(optionalData) > 0 {
-						if locale, ok := optionalData[0].(string); ok {
-							SetLocale(locale)
-							newMenu := buildMenu(menuApplication, menuAboutHandler, menuQuitHandler, menuAppDir)
-							wailsRuntime.MenuSetApplicationMenu(ctx, newMenu)
-							wailsRuntime.MenuUpdateApplicationMenu(ctx)
-						}
-					}
-				})
-			}
+			// 前端语言切换：macOS 重建原生菜单，Windows / Linux 更新托盘菜单
+			wailsRuntime.EventsOn(ctx, "app:change-locale", func(optionalData ...interface{}) {
+				if len(optionalData) == 0 {
+					return
+				}
+				locale, ok := optionalData[0].(string)
+				if !ok {
+					return
+				}
+				SetLocale(locale)
+				if frameless {
+					refreshTrayLabels()
+					return
+				}
+				newMenu := buildMenu(menuApplication, menuAboutHandler, menuQuitHandler, menuAppDir)
+				wailsRuntime.MenuSetApplicationMenu(ctx, newMenu)
+				wailsRuntime.MenuUpdateApplicationMenu(ctx)
+			})
+
+			startTray(ctx, trayIcons)
 
 			services.Startup(ctx)
 			application.Startup(ctx)
@@ -326,8 +344,11 @@ func Run(assets embed.FS, version string) {
 		OnDomReady: func(ctx context.Context) {
 			wailsRuntime.WindowShow(ctx)
 		},
-		OnShutdown: application.Shutdown,
-		Menu:       appMenu,
+		OnShutdown: func(ctx context.Context) {
+			stopTray()
+			application.Shutdown(ctx)
+		},
+		Menu: appMenu,
 		Bind: []interface{}{
 			application,
 			services.Category,
@@ -371,6 +392,19 @@ func Run(assets embed.FS, version string) {
 }
 
 // emitEvent 安全地向前端发送事件
+// initialBackground 返回网页绘制前的窗口底色：macOS 深色模式下用深色，避免启动瞬间闪白。
+// 颜色接近 tokens.css 中深色主题的 --background。
+func initialBackground() *options.RGBA {
+	if runtime.GOOS != "darwin" {
+		return &options.RGBA{R: 255, G: 255, B: 255, A: 1}
+	}
+	if out, err := exec.Command("defaults", "read", "-g", "AppleInterfaceStyle").Output(); err == nil &&
+		strings.TrimSpace(string(out)) == "Dark" {
+		return &options.RGBA{R: 27, G: 27, B: 29, A: 255}
+	}
+	return &options.RGBA{R: 255, G: 255, B: 255, A: 255}
+}
+
 func emitEvent(event string, data ...interface{}) {
 	if appCtx != nil {
 		wailsRuntime.EventsEmit(appCtx, event, data...)

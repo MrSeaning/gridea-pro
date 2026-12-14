@@ -137,8 +137,10 @@ func isZhLang(lang string) bool {
 var platformDisplayNames = map[string]string{
 	"github": "GitHub",
 
-	"netlify": "Netlify",
-	"vercel":  "Vercel",
-	"coding":  "Coding",
-	"sftp":    "SFTP",
+	"netlify":    "Netlify",
+	"vercel":     "Vercel",
+	"cloudflare": "Cloudflare",
+	"edgeone":    "EdgeOne Pages",
+	"coding":     "Coding",
+	"sftp":       "SFTP",
 }
